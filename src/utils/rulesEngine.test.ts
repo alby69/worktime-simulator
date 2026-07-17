@@ -1,5 +1,15 @@
 import { describe, test, expect } from 'vitest';
-import { calculateDay, calculateMonth, getSeason, parseTimeToMinutes, formatMinutesToTime } from './rulesEngine';
+import {
+  calculateDay,
+  calculateMonth,
+  getSeason,
+  parseTimeToMinutes,
+  formatMinutesToTime,
+  normalizeCompany,
+  normalizeProfileId,
+  COMPANY_REGISTRY,
+  PROFILE_REGISTRY
+} from './rulesEngine';
 
 describe('Rules Engine Utility Tests', () => {
 
@@ -22,10 +32,29 @@ describe('Rules Engine Utility Tests', () => {
     expect(getSeason('2026-10-01')).toBe('winter');
   });
 
+  test('normalizeCompany handles old legacy company values', () => {
+    expect(normalizeCompany('EnergyCorp')).toBe('ApexGlobal');
+    expect(normalizeCompany('EcoFuel')).toBe('BioRefine');
+    expect(normalizeCompany('ApexGlobal')).toBe('ApexGlobal');
+  });
+
+  test('normalizeProfileId handles old legacy profile values', () => {
+    expect(normalizeProfileId('energycorp2')).toBe('apexglobal2');
+    expect(normalizeProfileId('energycorp1_daily')).toBe('apexglobal1_daily');
+    expect(normalizeProfileId('comm_log')).toBe('comm_log');
+  });
+
+  test('registries contain expected core structures', () => {
+    expect(COMPANY_REGISTRY.ApexGlobal.deactivateLatenessAndFlexibility).toBe(false);
+    expect(COMPANY_REGISTRY.BioRefine.deactivateLatenessAndFlexibility).toBe(true);
+    expect(PROFILE_REGISTRY.comm_log.overtimeEligible).toBe(true);
+    expect(PROFILE_REGISTRY.executive.isExecutive).toBe(true);
+  });
+
   test('calculateDay calculates normal day for Commercial & Logistics without lateness', () => {
     const result = calculateDay({
       date: '2026-07-01', // Summer, Wednesday
-      company: 'EnergyCorp',
+      company: 'ApexGlobal',
       profileId: 'comm_log',
       isPartTime: false,
       actualEntry: '08:00',
@@ -44,7 +73,7 @@ describe('Rules Engine Utility Tests', () => {
   test('calculateDay calculates lateness correctly beyond margin limit for Commercial & Logistics', () => {
     const result = calculateDay({
       date: '2026-07-01', // Wednesday
-      company: 'EnergyCorp',
+      company: 'ApexGlobal',
       profileId: 'comm_log',
       isPartTime: false,
       actualEntry: '08:45', // base is 08:00, limit is 08:30. Lateness computed from 08:00 -> 45 mins delay
@@ -58,10 +87,10 @@ describe('Rules Engine Utility Tests', () => {
     expect(result.alerts.some(a => a.type === 'yellow' && a.message.includes('Lateness detected'))).toBe(true);
   });
 
-  test('calculateDay respects EcoFuel exemptions: no lateness calculated', () => {
+  test('calculateDay respects BioRefine exemptions: no lateness calculated', () => {
     const result = calculateDay({
       date: '2026-07-01',
-      company: 'EcoFuel', // EXEMPT
+      company: 'BioRefine', // EXEMPT
       profileId: 'comm_log',
       isPartTime: false,
       actualEntry: '09:15',
@@ -71,14 +100,14 @@ describe('Rules Engine Utility Tests', () => {
       leaveType: 'none',
     });
 
-    expect(result.latenessMinutes).toBe(0); // Lateness is 0 because EcoFuel is exempt!
-    expect(result.alerts.some(a => a.message.includes('EcoFuel S.r.l. exemption'))).toBe(true);
+    expect(result.latenessMinutes).toBe(0); // Lateness is 0 because BioRefine is exempt!
+    expect(result.alerts.some(a => a.message.includes('BioRefine S.r.l. exemption'))).toBe(true);
   });
 
   test('calculateDay triggers red alert for Early Entry before 08:00', () => {
     const result = calculateDay({
       date: '2026-07-01',
-      company: 'EnergyCorp',
+      company: 'ApexGlobal',
       profileId: 'comm_log',
       isPartTime: false,
       actualEntry: '07:45', // Early entry
@@ -95,7 +124,7 @@ describe('Rules Engine Utility Tests', () => {
   test('calculateDay triggers non-compliance for late sickness notification', () => {
     const result = calculateDay({
       date: '2026-07-01',
-      company: 'EnergyCorp',
+      company: 'ApexGlobal',
       profileId: 'comm_log',
       isPartTime: false,
       leaveType: 'sickness',
@@ -109,7 +138,7 @@ describe('Rules Engine Utility Tests', () => {
   test('calculateDay blocks permit requests exceeding 3 hours limit', () => {
     const result = calculateDay({
       date: '2026-07-01',
-      company: 'EnergyCorp',
+      company: 'ApexGlobal',
       profileId: 'comm_log',
       isPartTime: false,
       actualEntry: '08:00',
@@ -130,7 +159,7 @@ describe('Rules Engine Utility Tests', () => {
     const days = [
       calculateDay({
         date: '2026-07-01',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:40', // lateness = 40 mins
@@ -141,7 +170,7 @@ describe('Rules Engine Utility Tests', () => {
       }),
       calculateDay({
         date: '2026-07-02',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:45', // lateness = 45 mins
@@ -152,7 +181,7 @@ describe('Rules Engine Utility Tests', () => {
       }),
       calculateDay({
         date: '2026-07-03',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:50', // lateness = 50 mins
@@ -163,7 +192,7 @@ describe('Rules Engine Utility Tests', () => {
       }),
       calculateDay({
         date: '2026-07-04',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:40', // lateness = 40 mins
@@ -175,7 +204,7 @@ describe('Rules Engine Utility Tests', () => {
     ];
 
     // Total delays is 4, total mins is 175 mins (>120 mins). Warning should trigger Red!
-    const monthStats = calculateMonth(days, 20, 'EnergyCorp');
+    const monthStats = calculateMonth(days, 20, 'ApexGlobal');
     expect(monthStats.totalLatenessDays).toBe(4);
     expect(monthStats.totalLatenessMinutes).toBe(175);
     expect(monthStats.latenessWarning).toBe('red');
