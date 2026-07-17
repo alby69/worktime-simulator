@@ -1,5 +1,16 @@
-export type CompanyType = 'EnergyCorp' | 'EcoFuel';
-export type ProfileId = 'energycorp1_daily' | 'energycorp1_shift1' | 'energycorp1_shift2' | 'comm_log' | 'energycorp2' | 'executive';
+export type CompanyType = 'ApexGlobal' | 'BioRefine' | 'EnergyCorp' | 'EcoFuel';
+export type ProfileId =
+  | 'apexglobal1_daily'
+  | 'apexglobal1_shift1'
+  | 'apexglobal1_shift2'
+  | 'comm_log'
+  | 'apexglobal2'
+  | 'executive'
+  | 'energycorp1_daily'
+  | 'energycorp1_shift1'
+  | 'energycorp1_shift2'
+  | 'energycorp2';
+
 export type LeaveType = 'none' | 'sickness' | 'holiday' | 'law104' | 'smart_working' | 'business_trip';
 
 export interface ShortAbsence {
@@ -48,6 +59,288 @@ export interface DailySimulationResult {
   alerts: { type: 'red' | 'yellow' | 'info' | 'success'; message: string }[];
 }
 
+// ----------------------------------------------------
+// Generalized Config-driven Rule Engine Interfaces
+// ----------------------------------------------------
+
+export interface ScheduleDetails {
+  theoreticalMinutes: number;
+  baseEntryMin: number;
+  baseExitMin: number;
+  hasLunchBreak: boolean;
+  baseLunchDuration?: number;
+  baseLunchStart?: number;
+  baseLunchEnd?: number;
+  flexEntryMins?: number;
+  flexEntryType?: 'plus' | 'plusminus' | 'none';
+  flexExitAllowed?: boolean;
+  flexLunchMins?: number;
+  earlyEntryLimitMin?: number; // Minutes past midnight before which early entry warning triggers
+}
+
+export interface ProfileRulesConfig {
+  id: ProfileId;
+  name: string;
+  isExecutive?: boolean;
+  overtimeEligible: boolean;
+  schedules: {
+    winter: {
+      default: ScheduleDetails;
+      byDay?: Record<number, ScheduleDetails>; // Override by day of week (0-6)
+    };
+    summer: {
+      default: ScheduleDetails;
+      byDay?: Record<number, ScheduleDetails>;
+    };
+  };
+}
+
+export interface CompanyConfig {
+  id: CompanyType;
+  name: string;
+  deactivateLatenessAndFlexibility: boolean;
+}
+
+// ----------------------------------------------------
+// Map Legacy names for Backward Compatibility
+// ----------------------------------------------------
+export function normalizeCompany(company: CompanyType): CompanyType {
+  if (company === 'EnergyCorp') return 'ApexGlobal';
+  if (company === 'EcoFuel') return 'BioRefine';
+  return company;
+}
+
+export function normalizeProfileId(profileId: ProfileId): ProfileId {
+  if (profileId === 'energycorp1_daily') return 'apexglobal1_daily';
+  if (profileId === 'energycorp1_shift1') return 'apexglobal1_shift1';
+  if (profileId === 'energycorp1_shift2') return 'apexglobal1_shift2';
+  if (profileId === 'energycorp2') return 'apexglobal2';
+  return profileId;
+}
+
+// Company Rule Configuration Registry
+export const COMPANY_REGISTRY: Record<'ApexGlobal' | 'BioRefine', CompanyConfig> = {
+  ApexGlobal: {
+    id: 'ApexGlobal',
+    name: 'ApexGlobal S.p.A.',
+    deactivateLatenessAndFlexibility: false
+  },
+  BioRefine: {
+    id: 'BioRefine',
+    name: 'BioRefine S.r.l.',
+    deactivateLatenessAndFlexibility: true
+  }
+};
+
+// Profile Schedule Config Registry
+export const PROFILE_REGISTRY: Record<Exclude<ProfileId, 'energycorp1_daily' | 'energycorp1_shift1' | 'energycorp1_shift2' | 'energycorp2'>, ProfileRulesConfig> = {
+  apexglobal1_daily: {
+    id: 'apexglobal1_daily',
+    name: 'ApexGlobal 1 - Plant & Sales Admin Daily',
+    overtimeEligible: true,
+    schedules: {
+      winter: {
+        default: {
+          theoreticalMinutes: 8 * 60,
+          baseEntryMin: 7 * 60 + 30, // 07:30
+          baseExitMin: 16 * 60 + 30, // 16:30
+          hasLunchBreak: true,
+          baseLunchDuration: 60,
+          baseLunchStart: 12 * 60 + 30,
+          baseLunchEnd: 13 * 60 + 30,
+          flexEntryType: 'none'
+        }
+      },
+      summer: {
+        default: {
+          theoreticalMinutes: 6 * 60 + 33, // 6h 33m
+          baseEntryMin: 7 * 60 + 15, // 07:15
+          baseExitMin: 14 * 60 + 30, // 14:30
+          hasLunchBreak: true,
+          baseLunchDuration: 42,
+          baseLunchStart: 12 * 60 + 30,
+          baseLunchEnd: 13 * 60 + 12,
+          flexEntryType: 'none'
+        }
+      }
+    }
+  },
+  apexglobal1_shift1: {
+    id: 'apexglobal1_shift1',
+    name: 'ApexGlobal 1 - Shift 1',
+    overtimeEligible: true,
+    schedules: {
+      winter: {
+        default: {
+          theoreticalMinutes: 8 * 60,
+          baseEntryMin: 6 * 60, // 06:00
+          baseExitMin: 14 * 60, // 14:00
+          hasLunchBreak: false
+        }
+      },
+      summer: {
+        default: {
+          theoreticalMinutes: 6 * 60 + 33,
+          baseEntryMin: 6 * 60, // 06:00
+          baseExitMin: 12 * 60 + 33, // 12:33
+          hasLunchBreak: false
+        }
+      }
+    }
+  },
+  apexglobal1_shift2: {
+    id: 'apexglobal1_shift2',
+    name: 'ApexGlobal 1 - Shift 2',
+    overtimeEligible: true,
+    schedules: {
+      winter: {
+        default: {
+          theoreticalMinutes: 8 * 60,
+          baseEntryMin: 14 * 60, // 14:00
+          baseExitMin: 22 * 60, // 22:00
+          hasLunchBreak: false
+        }
+      },
+      summer: {
+        default: {
+          theoreticalMinutes: 6 * 60 + 33,
+          baseEntryMin: 14 * 60 + 30, // 14:30
+          baseExitMin: 21 * 60 + 3, // 21:03
+          hasLunchBreak: false
+        }
+      }
+    }
+  },
+  comm_log: {
+    id: 'comm_log',
+    name: 'Commercial & Logistics Office',
+    overtimeEligible: true,
+    schedules: {
+      winter: {
+        default: {
+          theoreticalMinutes: 8 * 60,
+          baseEntryMin: 8 * 60, // 08:00
+          baseExitMin: 17 * 60, // 17:00
+          hasLunchBreak: true,
+          baseLunchDuration: 60,
+          baseLunchStart: 12 * 60 + 30,
+          baseLunchEnd: 13 * 60 + 30,
+          flexEntryMins: 30,
+          flexEntryType: 'plus', // max 08:30, not before 08:00
+          flexExitAllowed: true,
+          flexLunchMins: 30,
+          earlyEntryLimitMin: 8 * 60 // 08:00
+        }
+      },
+      summer: {
+        default: {
+          theoreticalMinutes: 6 * 60 + 33,
+          baseEntryMin: 8 * 60, // 08:00
+          baseExitMin: 15 * 60 + 33, // 15:33
+          hasLunchBreak: true,
+          baseLunchDuration: 60,
+          baseLunchStart: 12 * 60 + 30,
+          baseLunchEnd: 13 * 60 + 30,
+          flexEntryMins: 30,
+          flexEntryType: 'plus', // max 08:30, not before 08:00
+          flexExitAllowed: true,
+          flexLunchMins: 30,
+          earlyEntryLimitMin: 8 * 60 // 08:00
+        }
+      }
+    }
+  },
+  apexglobal2: {
+    id: 'apexglobal2',
+    name: 'ApexGlobal 2 - Management Offices',
+    overtimeEligible: false,
+    schedules: {
+      winter: {
+        default: {
+          theoreticalMinutes: 8 * 60 + 3, // 8h 3m
+          baseEntryMin: 8 * 60 + 30, // 08:30
+          baseExitMin: 17 * 60 + 18, // 17:18
+          hasLunchBreak: true,
+          baseLunchDuration: 45,
+          baseLunchStart: 12 * 60 + 30,
+          baseLunchEnd: 13 * 60 + 15,
+          flexEntryMins: 30,
+          flexEntryType: 'plusminus', // ±30 mins so (08:00 - 09:00)
+          flexExitAllowed: true,
+          flexLunchMins: 30,
+          earlyEntryLimitMin: 8 * 60 // 08:00
+        },
+        byDay: {
+          5: { // Friday
+            theoreticalMinutes: 5 * 60 + 3, // 5h 33m
+            baseEntryMin: 8 * 60 + 30, // 08:30
+            baseExitMin: 14 * 60 + 3, // 14:03
+            hasLunchBreak: false,
+            flexEntryMins: 30,
+            flexEntryType: 'plusminus',
+            flexExitAllowed: true,
+            flexLunchMins: 0,
+            earlyEntryLimitMin: 8 * 60 // 08:00
+          }
+        }
+      },
+      summer: {
+        default: {
+          theoreticalMinutes: 8 * 60 + 3, // 8h 3m
+          baseEntryMin: 8 * 60 + 30, // 08:30
+          baseExitMin: 17 * 60 + 18, // 17:18
+          hasLunchBreak: true,
+          baseLunchDuration: 45,
+          baseLunchStart: 12 * 60 + 30,
+          baseLunchEnd: 13 * 60 + 15,
+          flexEntryMins: 30,
+          flexEntryType: 'plusminus',
+          flexExitAllowed: true,
+          flexLunchMins: 30,
+          earlyEntryLimitMin: 8 * 60 // 08:00
+        },
+        byDay: {
+          5: { // Friday
+            theoreticalMinutes: 5 * 60 + 3, // 5h 33m
+            baseEntryMin: 8 * 60 + 30, // 08:30
+            baseExitMin: 14 * 60 + 3, // 14:03
+            hasLunchBreak: false,
+            flexEntryMins: 30,
+            flexEntryType: 'plusminus',
+            flexExitAllowed: true,
+            flexLunchMins: 0,
+            earlyEntryLimitMin: 8 * 60 // 08:00
+          }
+        }
+      }
+    }
+  },
+  executive: {
+    id: 'executive',
+    name: 'Executive Profile',
+    isExecutive: true,
+    overtimeEligible: false,
+    schedules: {
+      winter: {
+        default: {
+          theoreticalMinutes: 8 * 60,
+          baseEntryMin: 9 * 60,
+          baseExitMin: 17 * 60,
+          hasLunchBreak: false
+        }
+      },
+      summer: {
+        default: {
+          theoreticalMinutes: 8 * 60,
+          baseEntryMin: 9 * 60,
+          baseExitMin: 17 * 60,
+          hasLunchBreak: false
+        }
+      }
+    }
+  }
+};
+
 export function parseTimeToMinutes(time: string): number {
   if (!time) return 0;
   const [h, m] = time.split(':').map(Number);
@@ -85,10 +378,8 @@ export function isHoliday(dateStr: string): boolean {
   if (isNaN(date.getTime())) return false;
   const day = date.getDay();
   if (day === 0) return true; // Sunday is holiday
-  // Standard Italian holidays (mock list for demonstration)
   const m = date.getMonth() + 1;
   const d = date.getDate();
-  const keys = [`${m}-${d}`];
   const fixedHolidays = [
     '1-1',   // New Year
     '1-6',   // Epiphany
@@ -115,110 +406,29 @@ export function getNoticeDays(requestDate: string, targetDate: string): number {
 }
 
 export function calculateDay(input: DailySimulationInput): DailySimulationResult {
-  const { date, company, profileId, isPartTime, partTimeHours, leaveType } = input;
+  const { date, leaveType } = input;
+  const rawCompany = normalizeCompany(input.company);
+  const companyKey = (rawCompany === 'BioRefine' || rawCompany === 'EcoFuel') ? 'BioRefine' : 'ApexGlobal';
+  const profileKey = normalizeProfileId(input.profileId);
+
+  const companyConfig = COMPANY_REGISTRY[companyKey];
+  const profileConfig = PROFILE_REGISTRY[profileKey as Exclude<ProfileId, 'energycorp1_daily' | 'energycorp1_shift1' | 'energycorp1_shift2' | 'energycorp2'>];
+
   const season = getSeason(date);
   const dayOfWeek = getDayOfWeek(date); // 0=Sun, 1=Mon, ..., 5=Fri, 6=Sat
   const isWeekendOrFestive = isHoliday(date) || dayOfWeek === 0 || dayOfWeek === 6;
 
-  let theoreticalMinutes = 0;
-  let baseEntryMin = 0;
-  let baseExitMin = 0;
-  let baseLunchDuration = 0;
-  let baseLunchStart = 0;
-  let baseLunchEnd = 0;
+  // Resolve Schedule based on Registry Config
+  const seasonalConfig = profileConfig.schedules[season];
+  const schedule: ScheduleDetails = (seasonalConfig.byDay && seasonalConfig.byDay[dayOfWeek])
+    ? seasonalConfig.byDay[dayOfWeek]
+    : seasonalConfig.default;
 
-  let hasLunchBreak = true;
-  let flexEntryMins = 0; // standard lateness margin
-  let flexExitAllowed = false;
-  let flexLunchMins = 0;
-
-  // 1. Resolve Profile schedules
-  if (profileId === 'energycorp1_daily') {
-    if (season === 'winter') {
-      // Daily: 07:30-16:30, Lunch: 12:30-13:30 (8 hours worked, 9 hours span)
-      theoreticalMinutes = 8 * 60;
-      baseEntryMin = 7 * 60 + 30;
-      baseExitMin = 16 * 60 + 30;
-      baseLunchDuration = 60;
-      baseLunchStart = 12 * 60 + 30;
-      baseLunchEnd = 13 * 60 + 30;
-    } else {
-      // Summer Daily: 07:15-14:30, Lunch: 12:30-13:12 (6h 33m worked, 7h 15m span)
-      theoreticalMinutes = 6 * 60 + 33;
-      baseEntryMin = 7 * 60 + 15;
-      baseExitMin = 14 * 60 + 30;
-      baseLunchDuration = 42;
-      baseLunchStart = 12 * 60 + 30;
-      baseLunchEnd = 13 * 60 + 12;
-    }
-    // No flexibility
-  } else if (profileId === 'energycorp1_shift1') {
-    // 1st Shift: 06:00-14:00 (Winter) or 06:00-12:33 (Summer)
-    hasLunchBreak = false;
-    if (season === 'winter') {
-      theoreticalMinutes = 8 * 60;
-      baseEntryMin = 6 * 60;
-      baseExitMin = 14 * 60;
-    } else {
-      theoreticalMinutes = 6 * 60 + 33;
-      baseEntryMin = 6 * 60;
-      baseExitMin = 12 * 60 + 33;
-    }
-  } else if (profileId === 'energycorp1_shift2') {
-    // 2nd Shift: 14:00-22:00 (Winter) or 14:30-21:03 (Summer)
-    hasLunchBreak = false;
-    if (season === 'winter') {
-      theoreticalMinutes = 8 * 60;
-      baseEntryMin = 14 * 60;
-      baseExitMin = 22 * 60;
-    } else {
-      theoreticalMinutes = 6 * 60 + 33;
-      baseEntryMin = 14 * 60 + 30;
-      baseExitMin = 21 * 60 + 3;
-    }
-  } else if (profileId === 'comm_log') {
-    // Commercial & Logistics
-    flexEntryMins = 30; // max 08:30
-    flexExitAllowed = true;
-    flexLunchMins = 30;
-    baseLunchDuration = 60;
-    baseLunchStart = 12 * 60 + 30;
-    baseLunchEnd = 13 * 60 + 30;
-    baseEntryMin = 8 * 60; // 08:00
-    if (season === 'winter') {
-      theoreticalMinutes = 8 * 60;
-      baseExitMin = 17 * 60;
-    } else {
-      theoreticalMinutes = 6 * 60 + 33;
-      baseExitMin = 15 * 60 + 33;
-    }
-  } else if (profileId === 'energycorp2') {
-    // EnergyCorp 2 - Management Offices
-    baseEntryMin = 8 * 60 + 30; // 08:30
-    flexEntryMins = 30; // entry ±30 mins so (08:00 - 09:00)
-    flexExitAllowed = true;
-    flexLunchMins = 30;
-
-    if (dayOfWeek === 5) { // Friday
-      hasLunchBreak = false;
-      theoreticalMinutes = 5 * 60 + 33; // 14:03 - 08:30 = 5h 33m
-      baseExitMin = 14 * 60 + 3;
-    } else {
-      baseLunchDuration = 45; // 0.45h is 45 mins
-      baseLunchStart = 12 * 60 + 30;
-      baseLunchEnd = 13 * 60 + 15;
-      theoreticalMinutes = 8 * 60 + 3; // 17:18 - 08:30 - 0:45 = 8h 3m
-      baseExitMin = 17 * 60 + 18;
-    }
-  } else if (profileId === 'executive') {
-    // Executive: exempt from standard timings, works nominal 8 hours
-    theoreticalMinutes = 8 * 60;
-    hasLunchBreak = false;
-  }
+  let theoreticalMinutes = schedule.theoreticalMinutes;
 
   // Part-time overrides
-  if (isPartTime && partTimeHours !== undefined) {
-    theoreticalMinutes = Math.round(partTimeHours * 60);
+  if (input.isPartTime && input.partTimeHours !== undefined) {
+    theoreticalMinutes = Math.round(input.partTimeHours * 60);
   }
 
   // Result structure
@@ -307,7 +517,7 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
   }
 
   // For Executives: Clock-ins do not apply
-  if (profileId === 'executive') {
+  if (profileConfig.isExecutive) {
     result.workedHours = result.theoreticalHours;
     result.balanceHours = 0;
     result.mealVouchersEarned = 1; // Executives get standard voucher for worked days
@@ -328,11 +538,9 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
     return result;
   }
 
-  // 2. Early entry red alerts
-  // EnergyCorp 2: Entry allowed from 08:00
-  // Comm_log: Entry allowed from 08:00
-  if (profileId === 'energycorp2' || profileId === 'comm_log') {
-    if (actualEntryMins < 8 * 60) { // before 08:00
+  // Early entry alerts based on config-driven limits
+  if (schedule.earlyEntryLimitMin !== undefined) {
+    if (actualEntryMins < schedule.earlyEntryLimitMin) {
       result.earlyEntryAlert = true;
       result.alerts.push({
         type: 'red',
@@ -341,9 +549,9 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
     }
   }
 
-  // 3. Lunch break and calculations
+  // Lunch break and calculations
   let actualLunchDurationMins = 0;
-  if (hasLunchBreak) {
+  if (schedule.hasLunchBreak) {
     if (input.actualLunchStart && input.actualLunchEnd) {
       actualLunchDurationMins = actualLunchEndMins - actualLunchStartMins;
       if (actualLunchDurationMins < 0) {
@@ -352,11 +560,11 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
       }
     } else {
       // default lunch duration if not specified
-      actualLunchDurationMins = baseLunchDuration;
+      actualLunchDurationMins = schedule.baseLunchDuration || 0;
     }
   }
 
-  // 4. Short absences during the day
+  // Short absences during the day
   let shortAbsenceMins = 0;
   if (input.shortAbsences) {
     for (const ab of input.shortAbsences) {
@@ -368,7 +576,7 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
     }
   }
 
-  // 5. Permit with recovery simulation (max 3 hours)
+  // Permit with recovery simulation (max 3 hours)
   if (input.permitWithRecovery) {
     const ps = parseTimeToMinutes(input.permitWithRecovery.start);
     const pe = parseTimeToMinutes(input.permitWithRecovery.end);
@@ -390,38 +598,26 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
     }
   }
 
-  // 6. EcoFuel S.r.l. corporate exemptions:
-  // Under EcoFuel, 5.2.1 (schedule/flexibility/delays) and 5.2.2 (permits with recovery) are completely DEACTIVATED.
-  const isEcoFuel = (company === 'EcoFuel');
-
   // Calculate worked minutes
   const totalSpanMins = actualExitMins - actualEntryMins;
-  const computedLunch = hasLunchBreak ? actualLunchDurationMins : 0;
+  const computedLunch = schedule.hasLunchBreak ? actualLunchDurationMins : 0;
   let workedMinutes = totalSpanMins - computedLunch - shortAbsenceMins;
   if (workedMinutes < 0) workedMinutes = 0;
 
   result.workedHours = workedMinutes / 60;
   result.balanceHours = (workedMinutes - theoreticalMinutes) / 60;
 
-  // 7. Lateness (Ritardo) and unauthorized early departure calculations
-  if (!isEcoFuel) {
+  // Lateness (Ritardo) and unauthorized early departure calculations based on dynamic company config
+  if (!companyConfig.deactivateLatenessAndFlexibility) {
     // Lateness applies
-    // For Comm_log: entry > 08:30 (base 08:00 + 30m flex)
-    // For EnergyCorp 2: entry > 09:00 (base 08:30 + 30m flex)
-    // For EnergyCorp 1 Daily: entry > 07:30 (no flex)
-    // For EnergyCorp 1 Shifts: entry > base shift entry
-    let allowedEntryLimit = baseEntryMin;
-    if (profileId === 'comm_log') {
-      allowedEntryLimit = 8 * 60 + 30; // 08:30
-    } else if (profileId === 'energycorp2') {
-      allowedEntryLimit = 8 * 60 + 30 + 30; // 09:00
+    let allowedEntryLimit = schedule.baseEntryMin;
+    if (schedule.flexEntryMins !== undefined && (schedule.flexEntryType === 'plus' || schedule.flexEntryType === 'plusminus')) {
+      allowedEntryLimit = schedule.baseEntryMin + schedule.flexEntryMins;
     }
 
     if (actualEntryMins > allowedEntryLimit) {
       // Lateness detected
-      const baseEntryRef = profileId === 'comm_log' ? 8 * 60
-                          : profileId === 'energycorp2' ? 8 * 60 + 30
-                          : baseEntryMin;
+      const baseEntryRef = schedule.baseEntryMin;
       result.latenessMinutes = actualEntryMins - baseEntryRef;
       result.alerts.push({
         type: 'yellow',
@@ -431,7 +627,6 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
 
     // Same-day recovery or monthly debt
     if (result.latenessMinutes > 0) {
-      // Let's check if they worked enough to cover it
       if (workedMinutes >= theoreticalMinutes) {
         result.alerts.push({
           type: 'success',
@@ -446,8 +641,8 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
     }
 
     // Unauthorized early departure
-    if (actualExitMins < baseExitMin && workedMinutes < theoreticalMinutes) {
-      const exitDeficit = baseExitMin - actualExitMins;
+    if (actualExitMins < schedule.baseExitMin && workedMinutes < theoreticalMinutes) {
+      const exitDeficit = schedule.baseExitMin - actualExitMins;
       if (exitDeficit > 30) {
         result.unauthorizedEarlyDeparture = true;
         result.alerts.push({
@@ -457,16 +652,14 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
       }
     }
   } else {
-    // Under EcoFuel, no lateness or recovery rules apply!
+    // BioRefine S.r.l. exemption
     result.alerts.push({
       type: 'info',
-      message: 'EcoFuel S.r.l. exemption: Standard rules for schedule flexibility, lateness, and recovery do not apply.'
+      message: `${companyConfig.name} exemption: Standard rules for schedule flexibility, lateness, and recovery do not apply.`
     });
   }
 
-  // 8. Meal vouchers (Buoni Pasto) eligibility (FR-501, FR-502)
-  // - Weekdays: minimum 4 worked hours
-  // - Holidays/Weekends: minimum 6 worked hours
+  // Meal vouchers (Buoni Pasto) eligibility (FR-501, FR-502)
   const minHoursForVoucher = isWeekendOrFestive ? 6 : 4;
   if (result.workedHours >= minHoursForVoucher) {
     result.mealVouchersEarned = 1;
@@ -482,11 +675,9 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
     });
   }
 
-  // 9. Overtime (FR-401, FR-402, FR-403)
-  // - Clerks and Operators are eligible.
-  // - Middle Managers (quadri) and Executives are excluded (0 pay).
-  if (input.overtimeRequested && (profileId !== 'executive' && profileId !== 'energycorp2')) {
-    if (profileId === 'energycorp2') {
+  // Overtime (FR-401, FR-402, FR-403)
+  if (input.overtimeRequested) {
+    if (!profileConfig.overtimeEligible) {
       result.overtimeHours = 0;
       result.alerts.push({
         type: 'yellow',
@@ -510,7 +701,7 @@ export function calculateDay(input: DailySimulationInput): DailySimulationResult
       } else {
         result.alerts.push({
           type: 'info',
-          message: 'Overtime request is pending hierarchical superior approval.'
+          message: 'Overtime request is pending hierarchical approval.'
         });
       }
     }
@@ -537,7 +728,7 @@ export interface MonthlySimulationResult {
 export function calculateMonth(
   dayResults: DailySimulationResult[],
   initialHolidays: number = 20,
-  company: CompanyType = 'EnergyCorp'
+  company: CompanyType = 'ApexGlobal'
 ): MonthlySimulationResult {
   let totalTheoretical = 0;
   let totalWorked = 0;
@@ -560,9 +751,11 @@ export function calculateMonth(
   });
 
   let latenessWarning: 'none' | 'yellow' | 'red' = 'none';
-  const isEcoFuel = (company === 'EcoFuel');
+  const rawCompany = normalizeCompany(company);
+  const companyKey = (rawCompany === 'BioRefine' || rawCompany === 'EcoFuel') ? 'BioRefine' : 'ApexGlobal';
+  const companyConfig = COMPANY_REGISTRY[companyKey];
 
-  if (!isEcoFuel) {
+  if (!companyConfig.deactivateLatenessAndFlexibility) {
     if (totalLatenessDays > 3 || totalLatenessMin > 120) {
       latenessWarning = 'red';
     } else if (totalLatenessDays > 0 || totalLatenessMin > 0) {

@@ -14,14 +14,14 @@ import {
   FileText,
   Undo2,
   Coffee,
-  TrendingUp,
   CalendarDays,
-  Sparkles
+  Sparkles,
+  Printer,
+  CalendarRange
 } from 'lucide-react';
 import {
   calculateDay,
   calculateMonth,
-  formatMinutesToTime,
   getSeason,
   DailySimulationInput,
   DailySimulationResult,
@@ -33,7 +33,7 @@ import {
 
 export default function App() {
   // Global settings
-  const [company, setCompany] = useState<CompanyType>('EnergyCorp');
+  const [company, setCompany] = useState<CompanyType>('ApexGlobal');
   const [profileId, setProfileId] = useState<ProfileId>('comm_log');
   const [isPartTime, setIsPartTime] = useState(false);
   const [partTimeHours, setPartTimeHours] = useState<number>(6);
@@ -71,12 +71,41 @@ export default function App() {
   // Disclaimer accepted
   const [showDisclaimer, setShowDisclaimer] = useState(true);
 
+  // Multi-day generator controls
+  const [batchMonth, setBatchMonth] = useState('2026-07');
+  const [batchBehavior, setBatchBehavior] = useState<'perfect' | 'mixed_delays'>('perfect');
+
+  // Annex 4 modal states
+  const [showAnnex4Modal, setShowAnnex4Modal] = useState(false);
+  const [annexEmployeeName, setAnnexEmployeeName] = useState('John Doe');
+  const [annexReason, setAnnexReason] = useState('Family exigencies');
+  const [annexDate, setAnnexDate] = useState('2026-07-15');
+  const [annexHours, setAnnexHours] = useState('1.5');
+
+  // LocalStorage integration
+  useEffect(() => {
+    const saved = localStorage.getItem('apexglobal_sim_logs');
+    if (saved) {
+      try {
+        setSimulatedDays(JSON.parse(saved));
+      } catch (err) {
+        console.error('Failed to restore simulation logs', err);
+      }
+    } else {
+      loadSampleScenario();
+    }
+  }, []);
+
+  const saveToLocalStorage = (logs: DailySimulationResult[]) => {
+    localStorage.setItem('apexglobal_sim_logs', JSON.stringify(logs));
+  };
+
   // Load sample scenario to show off the rules instantly
   const loadSampleScenario = () => {
     const samples: DailySimulationInput[] = [
       {
         date: '2026-07-01',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:00',
@@ -88,7 +117,7 @@ export default function App() {
       },
       {
         date: '2026-07-02',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:45', // Lateness (15 mins past 08:30 margin limit -> lateness is calculated from 08:00 base entry = 45 mins debt)
@@ -101,7 +130,7 @@ export default function App() {
       {
         // Early Entry Red Alert
         date: '2026-07-03',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '07:45', // Entry before 08:00
@@ -114,7 +143,7 @@ export default function App() {
       {
         // Holiday with compliant notice
         date: '2026-07-06',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         leaveType: 'holiday',
@@ -123,7 +152,7 @@ export default function App() {
       {
         // Sickness post 09:30 guideline
         date: '2026-07-07',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         leaveType: 'sickness',
@@ -132,7 +161,7 @@ export default function App() {
       {
         // Overtime approved for Operator/Clerk
         date: '2026-07-08',
-        company: 'EnergyCorp',
+        company: 'ApexGlobal',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '08:00',
@@ -144,9 +173,9 @@ export default function App() {
         overtimeApproved: true,
       },
       {
-        // EcoFuel Exemption day
+        // BioRefine Exemption day
         date: '2026-07-09',
-        company: 'EcoFuel',
+        company: 'BioRefine',
         profileId: 'comm_log',
         isPartTime: false,
         actualEntry: '09:30', // Very late entry, but no lateness rules apply!
@@ -159,15 +188,8 @@ export default function App() {
 
     const results = samples.map(s => calculateDay(s));
     setSimulatedDays(results);
+    saveToLocalStorage(results);
   };
-
-  // Add sample on initial mount
-  useEffect(() => {
-    loadSampleScenario();
-  }, []);
-
-  // Sync settings when company is EcoFuel (EcoFuel is exempt from rules)
-  // We can just keep it updated.
 
   // Handle adding a daily simulation
   const handleAddDay = (e: React.FormEvent) => {
@@ -189,7 +211,7 @@ export default function App() {
     if (leaveType === 'none') {
       input.actualEntry = actualEntry;
       input.actualExit = actualExit;
-      if (profileId !== 'energycorp1_shift1' && profileId !== 'energycorp1_shift2' && !(profileId === 'energycorp2' && getDayOfWeek(date) === 5)) {
+      if (profileId !== 'energycorp1_shift1' && profileId !== 'energycorp1_shift2' && profileId !== 'apexglobal1_shift1' && profileId !== 'apexglobal1_shift2' && !(profileId === 'apexglobal2' && getDayOfWeek(date) === 5)) {
         input.actualLunchStart = actualLunchStart;
         input.actualLunchEnd = actualLunchEnd;
       }
@@ -210,7 +232,111 @@ export default function App() {
     // Prevent duplicates on same date for clean logging
     setSimulatedDays(prev => {
       const filtered = prev.filter(d => d.date !== date);
-      return [...filtered, result].sort((a, b) => a.date.localeCompare(b.date));
+      const updated = [...filtered, result].sort((a, b) => a.date.localeCompare(b.date));
+      saveToLocalStorage(updated);
+      return updated;
+    });
+  };
+
+  // Multi-day batch generator
+  const handleBatchGenerate = () => {
+    const [yearStr, monthStr] = batchMonth.split('-');
+    const year = parseInt(yearStr);
+    const month = parseInt(monthStr) - 1; // 0-indexed
+
+    const endDate = new Date(year, month + 1, 0); // last day of month
+
+    const generatedResults: DailySimulationResult[] = [];
+
+    for (let day = 1; day <= endDate.getDate(); day++) {
+      const current = new Date(year, month, day);
+      const currentDayOfWeek = current.getDay();
+
+      // Skip Sundays
+      if (currentDayOfWeek === 0) continue;
+
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+      // 10% chance of being on leave / SW (only on weekdays)
+      if (currentDayOfWeek !== 6 && Math.random() < 0.12) {
+        const leaveTypes: LeaveType[] = ['holiday', 'smart_working', 'sickness'];
+        const chosenLeave = leaveTypes[Math.floor(Math.random() * leaveTypes.length)];
+
+        const leaveInput: DailySimulationInput = {
+          date: dateStr,
+          company,
+          profileId,
+          isPartTime,
+          partTimeHours: isPartTime ? partTimeHours : undefined,
+          leaveType: chosenLeave,
+          requestDate: chosenLeave === 'holiday' ? `${year}-${String(month + 1).padStart(2, '0')}-${String(Math.max(1, day - 5)).padStart(2, '0')}` : undefined,
+          sicknessNoticeTime: chosenLeave === 'sickness' ? '08:15' : undefined
+        };
+
+        generatedResults.push(calculateDay(leaveInput));
+        continue;
+      }
+
+      // Default perfectly compliant schedules
+      let entry = '08:00';
+      let exit = '17:00';
+      let lStart = '12:30';
+      let lEnd = '13:30';
+
+      if (profileId === 'apexglobal2') {
+        entry = '08:30';
+        exit = currentDayOfWeek === 5 ? '14:03' : '17:18';
+        lStart = '12:30';
+        lEnd = '13:15';
+      } else if (profileId === 'apexglobal1_shift1') {
+        entry = '06:00';
+        exit = '14:00';
+      } else if (profileId === 'apexglobal1_shift2') {
+        entry = '14:00';
+        exit = '22:00';
+      }
+
+      // Add behavior variations
+      if (batchBehavior === 'mixed_delays') {
+        const rand = Math.random();
+        if (rand < 0.15) {
+          // Lateness (e.g. entry is 08:45)
+          if (profileId === 'comm_log') {
+            entry = '08:45';
+          } else if (profileId === 'apexglobal2') {
+            entry = '09:15';
+          } else if (profileId === 'apexglobal1_daily') {
+            entry = '08:00';
+          }
+        } else if (rand < 0.25) {
+          // Early exit / recovery needed
+          exit = '16:15';
+        }
+      }
+
+      const standardInput: DailySimulationInput = {
+        date: dateStr,
+        company,
+        profileId,
+        isPartTime,
+        partTimeHours: isPartTime ? partTimeHours : undefined,
+        leaveType: 'none',
+        actualEntry: entry,
+        actualExit: exit,
+        actualLunchStart: lStart,
+        actualLunchEnd: lEnd
+      };
+
+      generatedResults.push(calculateDay(standardInput));
+    }
+
+    setSimulatedDays(prev => {
+      // Merge and overwrite matching dates
+      const datesToOverwrite = new Set(generatedResults.map(r => r.date));
+      const filtered = prev.filter(d => !datesToOverwrite.has(d.date));
+      const updated = [...filtered, ...generatedResults].sort((a, b) => a.date.localeCompare(b.date));
+      saveToLocalStorage(updated);
+      return updated;
     });
   };
 
@@ -231,6 +357,7 @@ export default function App() {
   // Clear simulated data
   const handleClear = () => {
     setSimulatedDays([]);
+    localStorage.removeItem('apexglobal_sim_logs');
   };
 
   // Monthly stats
@@ -261,7 +388,7 @@ export default function App() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `EnergyCorp_Simulation_Report_${company}.csv`);
+    link.setAttribute("download", `ApexGlobal_Simulation_Report_${company}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -289,7 +416,7 @@ export default function App() {
             </div>
             <div>
               <h1 className="text-2xl font-black tracking-tight flex items-center">
-                EnergyCorp <span className="text-energycorp-400 ml-1.5 font-normal text-sm bg-white/10 px-2 py-0.5 rounded-full">Simulator</span>
+                ApexGlobal <span className="text-energycorp-400 ml-1.5 font-normal text-sm bg-white/10 px-2 py-0.5 rounded-full font-sans">Simulator</span>
               </h1>
               <p className="text-xs text-energycorp-200">Attendance, Hours, Flexibility & Meal Vouchers Management Dashboard</p>
             </div>
@@ -298,7 +425,7 @@ export default function App() {
           <div className="mt-4 md:mt-0 flex items-center space-x-2">
             <span className="text-xs text-energycorp-300">Supporting subsidiary:</span>
             <span className="bg-energycorp-700/50 border border-energycorp-600/50 text-white font-bold text-xs px-3 py-1 rounded-full">
-              EcoFuel S.r.l.
+              BioRefine S.r.l.
             </span>
           </div>
         </div>
@@ -329,7 +456,7 @@ export default function App() {
         <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-100">
           <div className="flex items-center space-x-2">
             <Sparkles className="h-5 w-5 text-energycorp-500" />
-            <span className="font-bold text-sm text-slate-700">Quick Simulation Scenario Center:</span>
+            <span className="font-bold text-sm text-slate-700">Quick Simulation Sandbox Center:</span>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -367,30 +494,30 @@ export default function App() {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => setCompany('EnergyCorp')}
+                      onClick={() => setCompany('ApexGlobal')}
                       className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all ${
-                        company === 'EnergyCorp'
+                        company === 'ApexGlobal' || company === 'EnergyCorp'
                           ? 'bg-energycorp-600 text-white border-energycorp-600 shadow-sm'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      EnergyCorp S.p.A.
+                      ApexGlobal S.p.A.
                     </button>
                     <button
                       type="button"
-                      onClick={() => setCompany('EcoFuel')}
+                      onClick={() => setCompany('BioRefine')}
                       className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all ${
-                        company === 'EcoFuel'
+                        company === 'BioRefine' || company === 'EcoFuel'
                           ? 'bg-energycorp-600 text-white border-energycorp-600 shadow-sm'
                           : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      EcoFuel S.r.l.
+                      BioRefine S.r.l.
                     </button>
                   </div>
-                  {company === 'EcoFuel' && (
+                  {(company === 'BioRefine' || company === 'EcoFuel') && (
                     <p className="text-[11px] text-amber-600 font-medium mt-1">
-                      ⚠️ EcoFuel employees are exempt from standard flexibility & lateness rules.
+                      ⚠️ BioRefine employees are exempt from standard flexibility & lateness rules.
                     </p>
                   )}
                 </div>
@@ -404,10 +531,10 @@ export default function App() {
                     className="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-2 px-3 text-xs font-medium focus:ring-1 focus:ring-energycorp-500 focus:border-energycorp-500"
                   >
                     <option value="comm_log">Commercial & Logistics Office</option>
-                    <option value="energycorp2">EnergyCorp 2 – Management Offices</option>
-                    <option value="energycorp1_daily">EnergyCorp 1 – Plant/Sales Admin Daily</option>
-                    <option value="energycorp1_shift1">EnergyCorp 1 – Shift 1 (06:00 - 14:00/12:33)</option>
-                    <option value="energycorp1_shift2">EnergyCorp 1 – Shift 2 (14:00/14:30 - 22:00/21:03)</option>
+                    <option value="apexglobal2">ApexGlobal 2 – Management Offices</option>
+                    <option value="apexglobal1_daily">ApexGlobal 1 – Plant/Sales Admin Daily</option>
+                    <option value="apexglobal1_shift1">ApexGlobal 1 – Shift 1 (06:00 - 14:00/12:33)</option>
+                    <option value="apexglobal1_shift2">ApexGlobal 1 – Shift 2 (14:00/14:30 - 22:00/21:03)</option>
                     <option value="executive">Executive Profile (Exempt from Clock-In)</option>
                   </select>
                 </div>
@@ -552,7 +679,7 @@ export default function App() {
                     </div>
 
                     {/* Lunch Break (only if has lunch break) */}
-                    {profileId !== 'energycorp1_shift1' && profileId !== 'energycorp1_shift2' && !(profileId === 'energycorp2' && getDayOfWeek(date) === 5) && (
+                    {profileId !== 'energycorp1_shift1' && profileId !== 'energycorp1_shift2' && profileId !== 'apexglobal1_shift1' && profileId !== 'apexglobal1_shift2' && !(profileId === 'apexglobal2' && getDayOfWeek(date) === 5) && (
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Lunch Start</label>
@@ -670,7 +797,7 @@ export default function App() {
                     </div>
 
                     {/* Overtime Request */}
-                    {profileId !== 'energycorp2' && (
+                    {profileId !== 'apexglobal2' && profileId !== 'energycorp2' && (
                       <div className="bg-energycorp-50/50 p-3 rounded-lg border border-energycorp-100 space-y-2">
                         <div className="flex justify-between items-center">
                           <span className="text-xs font-bold text-slate-700">Simulate Overtime Request</span>
@@ -710,6 +837,48 @@ export default function App() {
                 </button>
 
               </form>
+            </div>
+
+            {/* Quick Multi-Day Month Generator */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="bg-slate-100 px-6 py-4 border-b border-slate-200 flex items-center space-x-2">
+                <CalendarRange className="h-5 w-5 text-slate-600" />
+                <h2 className="text-base font-bold text-slate-800">Batch Multi-Day Generator</h2>
+              </div>
+              <div className="p-6 space-y-4">
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Quickly generate an entire month of simulated clock-ins to test compliance profiles and watch the cumulative limits automatically trigger warning states.
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Target Month</label>
+                    <input
+                      type="month"
+                      value={batchMonth}
+                      onChange={(e) => setBatchMonth(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-1 px-2.5 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Simulation Behavior</label>
+                    <select
+                      value={batchBehavior}
+                      onChange={(e) => setBatchBehavior(e.target.value as 'perfect' | 'mixed_delays')}
+                      className="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg py-1.5 px-2 text-xs font-medium"
+                    >
+                      <option value="perfect">Perfect Compliance</option>
+                      <option value="mixed_delays">Mixed delays & recovery debts</option>
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleBatchGenerate}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <Calendar className="h-4 w-4" /> Populate Entire Month Logs
+                </button>
+              </div>
             </div>
 
           </div>
@@ -795,20 +964,46 @@ export default function App() {
 
               {/* Advanced warning details */}
               {monthlyStats.latenessWarning === 'red' && (
-                <div className="bg-red-50 border border-red-200 text-red-800 p-3 rounded-lg text-xs mt-4 flex items-start gap-2.5">
-                  <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">Urgent HR Warning:</span> Cumulative monthly lateness exceeds the critical limits (more than 3 delays or 2 total hours of lateness). The Employer and Supervisor will be notified. Disciplinary measures may apply. Please complete **Annex 4** immediately.
+                <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl text-xs mt-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-extrabold text-sm block mb-1">Urgent HR Compliance Warning</span>
+                      Cumulative monthly lateness exceeds critical limits (exceeding 3 delays or 2 total hours). The HR Department and Functional Supervisors will be alerted. Please fill out the official **Annex 4** immediately.
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnexHours(((monthlyStats.totalLatenessMinutes) / 60).toFixed(1));
+                      setShowAnnex4Modal(true);
+                    }}
+                    className="bg-red-600 hover:bg-red-700 text-white font-extrabold py-2 px-4 rounded-lg flex items-center justify-center gap-1.5 transition-all text-xs"
+                  >
+                    <FileText className="h-4 w-4" /> Generate and Preview official Annex 4 Form
+                  </button>
                 </div>
               )}
 
               {monthlyStats.latenessWarning === 'yellow' && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-lg text-xs mt-4 flex items-start gap-2.5">
-                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold">Lateness Warning:</span> Cumulative delay has been recorded. Ensure all hour debts are recovered before the final working day of the month.
+                <div className="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl text-xs mt-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-extrabold text-sm block mb-1">Lateness Warning Status</span>
+                      Cumulative delay registered. Make sure all remaining debt hours are recovered by extending worked hours during the calendar month.
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnnexHours(((monthlyStats.totalLatenessMinutes) / 60).toFixed(1));
+                      setShowAnnex4Modal(true);
+                    }}
+                    className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold py-1.5 px-3 rounded-lg flex items-center gap-1 transition-all text-[11px]"
+                  >
+                    <FileText className="h-3.5 w-3.5" /> Complete Pre-emptive Annex 4 Form
+                  </button>
                 </div>
               )}
             </div>
@@ -903,7 +1098,11 @@ export default function App() {
                               </td>
                               <td className="py-3 px-4 text-right print:hidden">
                                 <button
-                                  onClick={() => setSimulatedDays(prev => prev.filter(item => item.date !== d.date))}
+                                  onClick={() => {
+                                    const updated = simulatedDays.filter(item => item.date !== d.date);
+                                    setSimulatedDays(updated);
+                                    saveToLocalStorage(updated);
+                                  }}
                                   className="text-slate-400 hover:text-red-600 transition-colors"
                                 >
                                   <X className="h-4 w-4" />
@@ -962,9 +1161,132 @@ export default function App() {
 
       </main>
 
+      {/* Annex 4 Interactive Document Modal */}
+      {showAnnex4Modal && (
+        <div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto print:fixed print:inset-0 print:bg-white print:z-50 print:p-0">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden print:shadow-none print:border-none print:max-h-none print:w-full">
+
+            {/* Modal Header */}
+            <div className="bg-slate-900 text-white px-6 py-4 flex justify-between items-center print:hidden">
+              <div className="flex items-center space-x-2">
+                <FileText className="h-5 w-5 text-energycorp-400" />
+                <h3 className="text-sm font-bold tracking-tight">Annex 4 - Leave & Recovery Authorization</h3>
+              </div>
+              <button
+                onClick={() => setShowAnnex4Modal(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Document body / printable content */}
+            <div className="p-8 space-y-6 overflow-y-auto flex-1 print:p-0">
+
+              {/* Header Box */}
+              <div className="border-b-2 border-slate-900 pb-4 flex justify-between items-start">
+                <div>
+                  <h4 className="text-base font-black uppercase text-slate-900">ApexGlobal S.p.A.</h4>
+                  <p className="text-[10px] text-slate-500 font-semibold tracking-wider">PERSONNEL MANAGEMENT PROCEDURE - ANNEX 4</p>
+                </div>
+                <span className="border border-slate-300 text-[10px] font-bold px-3 py-1 bg-slate-50 rounded">FORM-HR-004-REV0</span>
+              </div>
+
+              {/* Document Title */}
+              <div className="text-center">
+                <h2 className="text-lg font-black tracking-tight text-slate-900 uppercase">Hours Debt Recovery Authorization Request</h2>
+                <p className="text-xs text-slate-500 mt-1">Pursuant to Section 5 guidelines regarding lateness, delays, and permit balances.</p>
+              </div>
+
+              {/* Form Input fields - visible and editable in modal, neatly styled */}
+              <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 print:bg-white print:border-slate-300 print:grid-cols-2">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5 print:text-slate-700">Employee Full Name</label>
+                  <input
+                    type="text"
+                    value={annexEmployeeName}
+                    onChange={(e) => setAnnexEmployeeName(e.target.value)}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded px-2.5 py-1 text-xs font-bold focus:ring-1 focus:ring-energycorp-500 print:border-none print:p-0 print:font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5 print:text-slate-700">Authorization / Target Date</label>
+                  <input
+                    type="date"
+                    value={annexDate}
+                    onChange={(e) => setAnnexDate(e.target.value)}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded px-2.5 py-1 text-xs font-bold focus:ring-1 focus:ring-energycorp-500 print:border-none print:p-0"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5 print:text-slate-700">Total Hours to Recover (h)</label>
+                  <input
+                    type="text"
+                    value={annexHours}
+                    onChange={(e) => setAnnexHours(e.target.value)}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded px-2.5 py-1 text-xs font-bold focus:ring-1 focus:ring-energycorp-500 print:border-none print:p-0"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5 print:text-slate-700">Core Reason / Exigency</label>
+                  <input
+                    type="text"
+                    value={annexReason}
+                    onChange={(e) => setAnnexReason(e.target.value)}
+                    className="w-full bg-white border border-slate-200 text-slate-800 rounded px-2.5 py-1 text-xs font-bold focus:ring-1 focus:ring-energycorp-500 print:border-none print:p-0"
+                  />
+                </div>
+              </div>
+
+              {/* Legal Text */}
+              <div className="text-[11px] text-slate-600 leading-relaxed space-y-2">
+                <p>
+                  The undersigned requests authorization to recover the accumulated hours debt of <span className="font-bold text-slate-900">{annexHours} hours</span> resulting from lateness or authorized brief leaves during the current month.
+                </p>
+                <p>
+                  Pursuant to rules established under Section 5.2.1, the recovery of this hour deficit must be completed within the current calendar month. Failure to recover this deficit will entitle the Human Resources Department to apply a direct deduction from the employee's next payslip or accrued holiday balance.
+                </p>
+              </div>
+
+              {/* Signatures Boxes */}
+              <div className="grid grid-cols-2 gap-12 pt-8 border-t border-slate-200">
+                <div className="space-y-12">
+                  <span className="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Employee Signature</span>
+                  <div className="border-b border-slate-400 h-1"></div>
+                </div>
+                <div className="space-y-12">
+                  <span className="block text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Supervisor / HR Approval</span>
+                  <div className="border-b border-slate-400 h-1"></div>
+                </div>
+              </div>
+
+            </div>
+
+            {/* Modal Footer Controls */}
+            <div className="bg-slate-100 px-6 py-4 border-t border-slate-200 flex justify-end gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => setShowAnnex4Modal(false)}
+                className="bg-white text-slate-700 hover:bg-slate-50 border border-slate-300 font-bold py-2 px-4 rounded-xl text-xs transition-all"
+              >
+                Close Form
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-4 rounded-xl text-xs transition-all flex items-center gap-1.5 shadow-sm"
+              >
+                <Printer className="h-4 w-4" /> Print / Save PDF
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
       {/* Footer */}
       <footer className="bg-slate-900 text-slate-400 py-6 border-t border-slate-800 text-center text-xs mt-12 print:hidden">
-        <p>© 2026 EnergyCorp S.p.A. & EcoFuel S.r.l. - Internal HR Support Portal</p>
+        <p>© 2026 ApexGlobal S.p.A. & BioRefine S.r.l. - Internal HR Support Portal</p>
         <p className="text-slate-600 mt-1">Personnel Management Procedure - Section 5 Self-Service Tool (V1.0 - 06/07/2026)</p>
       </footer>
 
