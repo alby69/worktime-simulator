@@ -1,6 +1,6 @@
-# Simulatore Interattivo "Gestione Presenze e Orario" – IPEM Spa e Controllate
+# Simulatore Interattivo "Gestione Presenze e Orario"
 
-Benvenuto nel repository ufficiale del **Simulatore Interattivo "Gestione Presenze e Orario"** per i dipendenti di **IPEM S.p.A.** e **Coper oil S.r.l.** (con distinzione per le parti non applicabili).
+Benvenuto nel repository ufficiale del **Simulatore Interattivo "Gestione Presenze e Orario"**
 
 Questo simulatore ha l'obiettivo di guidare il dipendente nella comprensione pratica delle regole di accesso, uscita, flessibilità, recuperi, permessi e buoni pasto, eliminando l'incertezza interpretativa e riducendo gli adempimenti amministrativi a carico dell'Ufficio del Personale.
 
@@ -256,7 +256,7 @@ Il sistema adotta un'architettura a tre livelli (3-Tier Architecture) per garant
 
 ### 7.1 Frontend Stack
 *   **Framework:** React 18+ con TypeScript (per garantire una forte tipizzazione della complessa logica temporale ed evitare bug sui calcoli delle ore).
-*   **CSS Engine:** Tailwind CSS per creare una UI moderna, responsive e facilmente personalizzabile con i colori istituzionali IPEM.
+*   **CSS Engine:** Tailwind CSS per creare una UI moderna, responsive e facilmente personalizzabile con i colori istituzionali.
 *   **Date Management:** `date-fns` o `Luxon` per gestire fusi orari, calcolare le differenze in minuti e gestire gli intervalli di orario in modo robusto.
 *   **Charts:** `Recharts` per i grafici interattivi e leggeri della dashboard mensile.
 
@@ -282,7 +282,7 @@ Il sistema adotta un'architettura a tre livelli (3-Tier Architecture) per garant
 
 ## 8. Vincoli e Limitazioni Note
 
-1.  **Coper oil S.r.l.:** La procedura aziendale specifica che per i dipendenti Coper oil **non si applicano** i paragrafi 5.2.1 (orario/flessibilità/ritardi) e 5.2.2 (permessi con recupero). Il simulatore deve integrare un flag o una profilazione specifica dell'azienda di appartenenza per disattivare completamente queste logiche per i dipendenti Coper oil.
+1.  **GasOil S.r.l.:** La procedura aziendale specifica che per i dipendenti **non si applicano** i paragrafi 5.2.1 (orario/flessibilità/ritardi) e 5.2.2 (permessi con recupero). Il simulatore deve integrare un flag o una profilazione specifica dell'azienda di appartenenza per disattivare completamente queste logiche per i dipendenti GasOil.
 2.  **Dirigenti:** I dirigenti sono esclusi dall'obbligo di timbratura e non maturano ore di straordinario. Il simulatore deve visualizzare un'interfaccia semplificata o in modalità prevalentemente informativa per questa categoria.
 3.  **Smart Working:** Per le giornate in Smart Working non è richiesta la timbratura classica, ma il dipendente deve poter registrare la giornata come tale nel simulatore. In questo caso, il sistema esclude in automatico la maturazione del buono pasto.
 4.  **Valore della Simulazione:** È fondamentale inserire un disclaimer nell'interfaccia: *"Il simulatore ha uno scopo esclusivamente informativo e di orientamento. Non sostituisce i sistemi ufficiali di rilevazione delle presenze né la modulistica cartacea/autorizzativa ufficiale (es. Allegato 4)"*.
