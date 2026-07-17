@@ -1,6 +1,6 @@
 # Roadmap di Implementazione – Simulatore "Gestione Presenze e Orario"
 
-Questo documento descrive il piano strategico di sviluppo, diviso in fasi dettagliate, per la realizzazione del **Simulatore Interattivo "Gestione Presenze e Orario"** per **IPEM S.p.A.** e **Coper oil S.r.l.**
+Questo documento descrive il piano strategico di sviluppo, diviso in fasi dettagliate, per la realizzazione del **Simulatore Interattivo "Gestione Presenze e Orario"**
 
 ---
 
@@ -21,7 +21,7 @@ Questo documento descrive il piano strategico di sviluppo, diviso in fasi dettag
 ### Fase 1: Analisi, Progettazione & Setup Iniziale
 *   **Durata:** Settimana 1 - 3
 *   **Attività:**
-    *   **Incontro di Kick-off:** Allineamento con l'Ufficio del Personale e i referenti IT di IPEM e Coper oil.
+    *   **Incontro di Kick-off:** Allineamento con l'Ufficio del Personale e i referenti IT
     *   **Raccolta Requisiti Dettagliati:** Analisi minuziosa delle anagrafiche, dei calendari festività e dei contratti di lavoro (Full-time/Part-time).
     *   **UX/UI Design:** Creazione dei mockup interattivi ad alta fedeltà sia per desktop che per mobile (focalizzandosi sulla facilità d'uso per gli operai in stabilimento).
     *   **Architettura e Data Modeling:** Progettazione dello schema del database PostgreSQL e definizione delle interfacce delle API.
@@ -36,7 +36,7 @@ Questo documento descrive il piano strategico di sviluppo, diviso in fasi dettag
 ### Fase 2: Sviluppo Core, Profilazione & Motore Regole Base
 *   **Durata:** Settimana 4 - 7
 *   **Attività:**
-    *   **Modulo Profilazione (RF-001, RF-002, RF-003):** Sviluppo della logica di gestione dei profili (IPEM 1, Uffici Commerciale/Logistica, IPEM 2, Dirigenti) con gestione automatica della stagionalità (Inverno/Estate) e supporto ai contratti Part-time.
+    *   **Modulo Profilazione (RF-001, RF-002, RF-003):** Sviluppo della logica di gestione dei profili (Depo1, Uffici Commerciale/Logistica, Depo2, Dirigenti) con gestione automatica della stagionalità (Inverno/Estate) e supporto ai contratti Part-time.
     *   **Database Setup:** Implementazione e migrazione delle tabelle su PostgreSQL.
     *   **Modulo Timbratura Virtuale (RF-101, RF-102, RF-105):** Sviluppo delle API e dell'interfaccia utente per simulare l'inserimento degli orari di ingresso, pausa e uscita.
     *   **Motore delle Regole Base (RF-103, RF-104):** Implementazione degli algoritmi per calcolare in tempo reale la flessibilità, il saldo ore giornaliero e la generazione dell'Alert Rosso per gli ingressi anticipati non autorizzati.
@@ -79,7 +79,7 @@ Questo documento descrive il piano strategico di sviluppo, diviso in fasi dettag
 *   **Durata:** Settimana 13 - 14
 *   **Attività:**
     *   **Integrazione Sicurezza (RNF-004):** Configurazione del Single Sign-On (SSO/SAML2) con l'Active Directory aziendale e cifratura dei dati a riposo e in transito.
-    *   **Gestione Eccezioni (Coper oil e Dirigenti):** Configurazione dei controlli per disattivare flessibilità/recuperi per Coper oil e semplificare l'interfaccia dei Dirigenti.
+    *   **Gestione Eccezioni (GasOil e Dirigenti):** Configurazione dei controlli per disattivare flessibilità/recuperi per GasOil e semplificare l'interfaccia dei Dirigenti.
     *   **Vulnerability & Performance Testing:** Esecuzione di stress test per garantire la disponibilità del 99,5% (RNF-003) e penetration test di sicurezza.
     *   **Formazione e Documentazione:** Redazione del Manuale Utente e sessioni di formazione per l'Ufficio del Personale e i Responsabili di Funzione.
     *   **Go-Live:** Deployment dell'applicazione nell'infrastruttura di produzione definitiva.
